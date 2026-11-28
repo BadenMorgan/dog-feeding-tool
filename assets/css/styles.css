@@ -226,6 +226,13 @@ h2 {
 
 .button-primary:hover { background: color-mix(in srgb, var(--accent) 88%, #fff); }
 
+.button:disabled,
+.button:disabled:hover {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
 [data-theme="light"] .button-primary { color: #ffffff; }
 
 /* Panels */
@@ -328,6 +335,7 @@ select:focus-visible,
   color: var(--text-dim);
 }
 
+.disclaimer,
 .form-note,
 .empty-note {
   margin: 16px 0 0;
@@ -340,6 +348,11 @@ select:focus-visible,
 }
 
 .empty-note { margin-top: 0; }
+
+.disclaimer strong {
+  color: var(--text);
+  font-weight: 600;
+}
 
 .result-source {
   margin: auto 0 0;

@@ -1,0 +1,160 @@
+{
+  "defaults": {
+    "breed": "dachshund",
+    "brand": "royal-canin",
+    "product": "rc-dachshund",
+    "stage": "adult"
+  },
+  "stageLabels": {
+    "puppy": "Puppy",
+    "adult": "Adult"
+  },
+  "breeds": [
+    { "id": "dachshund", "label": "Dachshund" },
+    { "id": "placeholder-breed", "label": "Placeholder breed" }
+  ],
+  "brands": [
+    { "id": "royal-canin", "label": "Royal Canin" },
+    { "id": "placeholder-brand", "label": "Placeholder brand" }
+  ],
+  "products": [
+    {
+      "id": "rc-dachshund",
+      "brandId": "royal-canin",
+      "label": "Dachshund",
+      "breeds": ["dachshund"],
+      "stages": ["puppy", "adult"]
+    },
+    {
+      "id": "placeholder-product",
+      "brandId": "placeholder-brand",
+      "label": "Placeholder product",
+      "breeds": ["dachshund", "placeholder-breed"],
+      "stages": ["puppy", "adult"]
+    },
+    {
+      "id": "placeholder-adult",
+      "brandId": "placeholder-brand",
+      "label": "Adult only",
+      "breeds": ["placeholder-breed"],
+      "stages": ["adult"]
+    }
+  ],
+  "charts": {
+    "rc-dachshund:puppy": {
+      "status": "ready",
+      "name": "Royal Canin Dachshund Puppy",
+      "method": "interpolate-rows",
+      "cupMl": 240,
+      "cupGrams": 86,
+      "kcalPerKg": 3887,
+      "missing": "Enter an expected adult weight and an age.",
+      "chartNote": "Grams per day, cups underneath. Three meals a day up to 5 months, two from 6 months. From 11 months, use the adult chart.",
+      "meals": {
+        "by": "column",
+        "rules": [
+          { "max": 5, "count": 3 },
+          { "count": 2 }
+        ],
+        "step": "At {column} the bag splits the daily amount into <b>{count} meals</b>, so {grams} ÷ {count} = <b>{perMeal} g</b> per meal."
+      },
+      "rows": {
+        "id": "expectedAdultWeight",
+        "label": "Expected adult weight",
+        "unit": "kg",
+        "hint": "What the dog should weigh full grown, not their weight today.",
+        "corner": "Adult weight",
+        "pointLabel": "{value} kg",
+        "example": "5.0",
+        "edgeNoun": "row",
+        "rangePhrase": "{min}–{max} kg expected adult weight",
+        "values": [3, 6, 10]
+      },
+      "columns": {
+        "id": "age",
+        "label": "Current age",
+        "hint": "From 11 months, switch to Adult.",
+        "placeholder": "Select…",
+        "optionLabel": "{value} months",
+        "tableLabel": "{value} m",
+        "values": [2, 3, 4, 5, 6, 7, 8, 9, 10]
+      },
+      "grams": {
+        "3": [67, 75, 79, 79, 71, 64, 57, 56, 56],
+        "6": [108, 125, 131, 132, 131, 118, 106, 95, 93],
+        "10": [153, 180, 191, 195, 194, 175, 157, 140, 139]
+      }
+    },
+    "rc-dachshund:adult": {
+      "status": "ready",
+      "name": "Royal Canin Dachshund Adult",
+      "method": "interpolate-columns",
+      "cupMl": 240,
+      "cupGrams": 77,
+      "kcalPerKg": 3726,
+      "missing": "Enter a weight and an activity level.",
+      "chartNote": "Grams of kibble per day, cups underneath. The pouch columns assume half a pouch at 2 and 5 kg, and a whole one at 8 and 10 kg.",
+      "meals": {
+        "count": 2,
+        "step": "The adult bag splits the day into <b>{count} meals</b>, so {grams} ÷ {count} = <b>{perMeal} g</b> per meal."
+      },
+      "rows": {
+        "id": "activity",
+        "label": "Activity level",
+        "placeholder": "Select…",
+        "corner": "Activity",
+        "values": [
+          { "id": "normal", "label": "Normal" },
+          { "id": "active", "label": "Active" },
+          { "id": "veryActive", "label": "Very active" }
+        ]
+      },
+      "columns": {
+        "id": "weight",
+        "label": "Current weight",
+        "unit": "kg",
+        "example": "7.0",
+        "corner": "Weight",
+        "tableLabel": "{value} kg",
+        "edgeNoun": "column",
+        "rangePhrase": "{min}–{max} kg",
+        "values": [2, 5, 8, 10]
+      },
+      "modes": {
+        "id": "food",
+        "label": "Food",
+        "default": "kibble",
+        "options": [
+          { "id": "kibble", "label": "Kibble only", "tableLabel": "kibble", "context": "kibble only" },
+          { "id": "mixed", "label": "Kibble + pouch", "tableLabel": "+ pouch", "context": "kibble alongside a pouch" }
+        ]
+      },
+      "grams": {
+        "kibble": {
+          "normal": [43, 85, 121, 143],
+          "active": [50, 99, 140, 166],
+          "veryActive": [56, 112, 160, 189]
+        },
+        "mixed": {
+          "normal": [31, 72, 97, 118],
+          "active": [37, 86, 115, 140],
+          "veryActive": [44, 99, 134, 163]
+        }
+      },
+      "extras": [
+        {
+          "id": "pouches",
+          "whenMode": "mixed",
+          "lookup": "nearest-column",
+          "label": "Wet pouches",
+          "values": [0.5, 0.5, 1, 1],
+          "step": "The bag steps the pouch count instead of scaling it, so this takes the nearest column ({column} {unit}): <b>{formatted}</b>.",
+          "note": "Pouch count follows the nearest column. Energy shown is kibble only."
+        }
+      ]
+    },
+    "placeholder-product:puppy": { "status": "placeholder" },
+    "placeholder-product:adult": { "status": "placeholder" },
+    "placeholder-adult:adult": { "status": "placeholder" }
+  }
+}

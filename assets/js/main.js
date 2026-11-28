@@ -33,65 +33,30 @@
     });
   }
 
-  /* Royal Canin Dachshund feeding charts, grams per day.
-     The two bags differ in kibble density and energy, so each stage
-     carries its own cup weight and kcal figure. */
-  var CHARTS = {
-    puppy: {
-      name: "Royal Canin Dachshund Puppy",
-      cupGrams: 86, // one 240 ml cup
-      kcalPerKg: 3887,
-      // Columns are age in months, keyed by expected adult weight.
-      columns: [2, 3, 4, 5, 6, 7, 8, 9, 10],
-      keys: [3, 6, 10],
-      grams: {
-        3: [67, 75, 79, 79, 71, 64, 57, 56, 56],
-        6: [108, 125, 131, 132, 131, 118, 106, 95, 93],
-        10: [153, 180, 191, 195, 194, 175, 157, 140, 139]
-      }
-    },
-    adult: {
-      name: "Royal Canin Dachshund Adult",
-      cupGrams: 77,
-      kcalPerKg: 3726,
-      // Columns are current weight in kg, keyed by activity level.
-      columns: [2, 5, 8, 10],
-      kibble: {
-        normal: [43, 85, 121, 143],
-        active: [50, 99, 140, 166],
-        veryActive: [56, 112, 160, 189]
-      },
-      // Reduced kibble when feeding alongside a wet pouch.
-      mixed: {
-        normal: [31, 72, 97, 118],
-        active: [37, 86, 115, 140],
-        veryActive: [44, 99, 134, 163]
-      },
-      pouches: [0.5, 0.5, 1, 1]
-    }
-  };
-
-  // The bag only labels the ends of the activity triangle.
-  var ACTIVITY_ORDER = ["normal", "active", "veryActive"];
-  var ACTIVITY_LABELS = {
-    normal: "Normal",
-    active: "Active",
-    veryActive: "Very active"
-  };
+  /* Selectors, fields, charts, and the working all come from feeding.json.
+     Each ready chart names its method: interpolate-rows reads between weight
+     rows at an exact age, interpolate-columns reads between weight columns
+     on an exact activity row. */
 
   var form = document.getElementById("feeding-form");
   if (!form) return;
 
+  var config = null;
+  var breedSelect = form.elements.breed;
+  var brandSelect = form.elements.brand;
+  var productSelect = form.elements.product;
+  var stageField = form.querySelector("[data-stage-field]");
+  var stageOptions = form.querySelector("[data-stage-options]");
+  var fieldsMount = form.querySelector("[data-chart-fields]");
+  var calculateButton = form.querySelector("[data-calculate]");
+  var note = form.querySelector("[data-form-note]");
+
   var chartTable = document.querySelector("[data-chart-table]");
   var chartTag = document.querySelector("[data-chart-tag]");
   var chartNote = document.querySelector("[data-chart-note]");
+  var calculatorNote = document.querySelector("[data-calculator-note]");
   var working = document.querySelector("[data-working]");
 
-  var panels = {
-    puppy: form.querySelector('[data-stage-panel="puppy"]'),
-    adult: form.querySelector('[data-stage-panel="adult"]')
-  };
-  var note = form.querySelector("[data-form-note]");
   var out = {
     value: document.querySelector("[data-result-value]"),
     cups: document.querySelector("[data-result-cups]"),
@@ -99,18 +64,267 @@
     meals: document.querySelector("[data-result-meals]"),
     energy: document.querySelector("[data-result-energy]"),
     pouch: document.querySelector("[data-result-pouch]"),
+    pouchLabel: document.querySelector("[data-result-pouch-label]"),
     pouchRow: document.querySelector("[data-result-pouch-row]"),
     source: document.querySelector("[data-result-source]")
   };
 
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function applyTemplate(template, value) {
+    return String(template).replace(/\{value\}/g, value);
+  }
+
+  function fill(template, tokens) {
+    return String(template).replace(/\{(\w+)\}/g, function (_, key) {
+      return tokens[key] != null ? tokens[key] : "";
+    });
+  }
+
+  function findById(list, id) {
+    var i;
+    for (i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i];
+    }
+    return null;
+  }
+
+  function axisKeys(axis) {
+    return axis.values.map(function (value) {
+      return typeof value === "object" ? value.id : value;
+    });
+  }
+
+  function indexOfKey(keys, target) {
+    var i;
+    for (i = 0; i < keys.length; i++) {
+      if (String(keys[i]) === String(target)) return i;
+    }
+    return -1;
+  }
+
+  function numericAxis(chart) {
+    return chart.method === "interpolate-rows" ? chart.rows : chart.columns;
+  }
+
+  function categoryAxis(chart) {
+    return chart.method === "interpolate-rows" ? chart.columns : chart.rows;
+  }
+
+  function pointText(axis, key) {
+    var i, value;
+    for (i = 0; i < axis.values.length; i++) {
+      value = axis.values[i];
+      if (typeof value === "object" && String(value.id) === String(key)) return value.label;
+    }
+    if (axis.pointLabel) return applyTemplate(axis.pointLabel, key);
+    if (axis.tableLabel) return applyTemplate(axis.tableLabel, key);
+    if (axis.optionLabel) return applyTemplate(axis.optionLabel, key);
+    return String(key) + (axis.unit ? " " + axis.unit : "");
+  }
+
+  function optionText(axis, key) {
+    var i, value;
+    for (i = 0; i < axis.values.length; i++) {
+      value = axis.values[i];
+      if (typeof value === "object" && String(value.id) === String(key)) return value.label;
+    }
+    if (axis.optionLabel) return applyTemplate(axis.optionLabel, key);
+    return pointText(axis, key);
+  }
+
+  function tableTick(axis, key) {
+    var i, value;
+    for (i = 0; i < axis.values.length; i++) {
+      value = axis.values[i];
+      if (typeof value === "object" && String(value.id) === String(key)) {
+        return value.tableLabel || value.label;
+      }
+    }
+    if (axis.tableLabel) return applyTemplate(axis.tableLabel, key);
+    return pointText(axis, key);
+  }
+
+  function targetText(axis, value) {
+    if (axis.pointLabel) return applyTemplate(axis.pointLabel, value);
+    if (axis.tableLabel) return applyTemplate(axis.tableLabel, value);
+    return value + (axis.unit ? " " + axis.unit : "");
+  }
+
+  function brandsFor(breedId) {
+    return config.brands.filter(function (brand) {
+      return config.products.some(function (product) {
+        return product.brandId === brand.id && product.breeds.indexOf(breedId) !== -1;
+      });
+    });
+  }
+
+  function productsFor(breedId, brandId) {
+    return config.products.filter(function (product) {
+      return product.brandId === brandId && product.breeds.indexOf(breedId) !== -1;
+    });
+  }
+
+  function currentProduct() {
+    return findById(config.products, productSelect.value);
+  }
+
+  function selectedStage() {
+    var checked;
+    if (stageField.hidden) return stageField.getAttribute("data-stage");
+    checked = form.querySelector('input[name="stage"]:checked');
+    return checked ? checked.value : stageField.getAttribute("data-stage");
+  }
+
+  function currentChart() {
+    var product = currentProduct();
+    var chart;
+    if (!product) return null;
+    chart = config.charts[product.id + ":" + selectedStage()];
+    if (!chart || chart.status !== "ready") return null;
+    return chart;
+  }
+
+  function fillSelect(select, options, preferred) {
+    var ids = options.map(function (option) { return option.id; });
+    var chosen = ids.indexOf(preferred) !== -1 ? preferred : (options.length ? options[0].id : "");
+    select.innerHTML = options.map(function (option) {
+      return '<option value="' + escapeHtml(option.id) + '"' +
+        (option.id === chosen ? " selected" : "") + ">" +
+        escapeHtml(option.label) + "</option>";
+    }).join("");
+    select.value = chosen;
+    return chosen;
+  }
+
+  function renderStage(preferred) {
+    var product = currentProduct();
+    var stages = product ? product.stages.slice() : [];
+    var html = "";
+
+    if (stages.indexOf(preferred) === -1) {
+      preferred = stages.indexOf(config.defaults.stage) !== -1
+        ? config.defaults.stage
+        : stages[0];
+    }
+
+    if (stages.length < 2) {
+      stageField.hidden = true;
+      stageOptions.innerHTML = "";
+      stageField.setAttribute("data-stage", stages[0] || "");
+      return;
+    }
+
+    stageField.hidden = false;
+    stageField.setAttribute("data-stage", preferred);
+    stages.forEach(function (stage) {
+      var stageLabel = (config.stageLabels && config.stageLabels[stage]) || stage;
+      html += '<label class="segment"><input type="radio" name="stage" value="' +
+        escapeHtml(stage) + '"' + (stage === preferred ? " checked" : "") +
+        "><span>" + escapeHtml(stageLabel) + "</span></label>";
+    });
+    stageOptions.innerHTML = html;
+  }
+
+  function numberField(axis) {
+    var keys = axisKeys(axis);
+    var html = '<div class="field"><label for="' + axis.id + '">' + escapeHtml(axis.label) + "</label>";
+    html += '<div class="input-row"><input id="' + axis.id + '" name="' + axis.id +
+      '" type="number" inputmode="decimal" min="' + keys[0] + '" max="' +
+      keys[keys.length - 1] + '" step="0.1"';
+    if (axis.example) html += ' placeholder="' + escapeHtml(axis.example) + '"';
+    html += ">";
+    if (axis.unit) html += '<span class="unit">' + escapeHtml(axis.unit) + "</span>";
+    html += "</div>";
+    if (axis.hint) html += '<p class="field-hint">' + escapeHtml(axis.hint) + "</p>";
+    return html + "</div>";
+  }
+
+  function selectField(axis) {
+    var html = '<div class="field"><label for="' + axis.id + '">' + escapeHtml(axis.label) + "</label>";
+    html += '<select id="' + axis.id + '" name="' + axis.id + '">';
+    html += '<option value="">' + escapeHtml(axis.placeholder || "Select…") + "</option>";
+    axisKeys(axis).forEach(function (key) {
+      html += '<option value="' + escapeHtml(key) + '">' + escapeHtml(optionText(axis, key)) + "</option>";
+    });
+    html += "</select>";
+    if (axis.hint) html += '<p class="field-hint">' + escapeHtml(axis.hint) + "</p>";
+    return html + "</div>";
+  }
+
+  function modeField(modes) {
+    var html = '<fieldset class="field"><legend>' + escapeHtml(modes.label) +
+      '</legend><div class="segments">';
+    modes.options.forEach(function (option) {
+      html += '<label class="segment"><input type="radio" name="' + escapeHtml(modes.id) +
+        '" value="' + escapeHtml(option.id) + '"' +
+        (option.id === modes.default ? " checked" : "") + "><span>" +
+        escapeHtml(option.label) + "</span></label>";
+    });
+    return html + "</div></fieldset>";
+  }
+
+  function renderFields(chart) {
+    var html;
+    if (!chart) {
+      fieldsMount.innerHTML = "";
+      return;
+    }
+    // The interpolated axis is typed in. The other axis is an exact chart
+    // column or row, even when its values are numbers (age in months).
+    html = numberField(numericAxis(chart)) + selectField(categoryAxis(chart));
+    if (chart.modes) html += modeField(chart.modes);
+    fieldsMount.innerHTML = html;
+  }
+
+  function setNote(message) {
+    note.textContent = message || "";
+    note.hidden = !message;
+  }
+
+  function setSource(chart) {
+    if (!chart) {
+      out.source.textContent = "Chart not added yet.";
+      return;
+    }
+    out.source.textContent =
+      chart.name + " · " + chart.kcalPerKg + " kcal/kg · 1 cup = " +
+      chart.cupMl + " ml = " + chart.cupGrams + " g";
+  }
+
+  function setCalculatorNote(chart) {
+    if (!calculatorNote) return;
+    calculatorNote.textContent = chart
+      ? "Based on the " + chart.name + " chart."
+      : "No feeding chart for this product yet.";
+  }
+
+  function clear() {
+    out.value.textContent = "—";
+    out.cups.textContent = "—";
+    out.meal.textContent = "—";
+    out.meals.textContent = "—";
+    out.energy.textContent = "—";
+    out.pouch.textContent = "—";
+    out.pouchRow.hidden = true;
+    resetWorking();
+    highlight([]);
+  }
+
   // Charts only list a few reference points, so read between them.
-  // Returns the bracketing columns too, so the working can be shown.
   function interpolate(columns, values, target) {
     var i = 0;
+    var span, ratio;
     while (i < columns.length - 2 && target > columns[i + 1]) i++;
 
-    var span = columns[i + 1] - columns[i];
-    var ratio = span === 0 ? 0 : (target - columns[i]) / span;
+    span = columns[i + 1] - columns[i];
+    ratio = span === 0 ? 0 : (target - columns[i]) / span;
 
     return {
       value: values[i] + (values[i + 1] - values[i]) * ratio,
@@ -127,13 +341,31 @@
 
   function nearestIndex(columns, target) {
     var best = 0;
-    for (var i = 1; i < columns.length; i++) {
+    var i;
+    for (i = 1; i < columns.length; i++) {
       if (Math.abs(columns[i] - target) < Math.abs(columns[best] - target)) best = i;
     }
     return best;
   }
 
-  // Both bags measure in eighths of a cup, so match them.
+  function clampToAxis(axis, value) {
+    var keys = axisKeys(axis);
+    return Math.min(Math.max(value, keys[0]), keys[keys.length - 1]);
+  }
+
+  function rangeNote(axis, value, clamped) {
+    var keys, min, max, phrase;
+    if (!axis.edgeNoun || clamped === value) return "";
+    keys = axisKeys(axis);
+    min = keys[0];
+    max = keys[keys.length - 1];
+    phrase = axis.rangePhrase
+      ? axis.rangePhrase.replace("{min}", min).replace("{max}", max)
+      : min + "–" + max + (axis.unit ? " " + axis.unit : "");
+    return "The chart covers " + phrase + ", so this uses the " + clamped +
+      (axis.unit ? " " + axis.unit : "") + " " + axis.edgeNoun + ".";
+  }
+
   function formatCups(grams, cupGrams) {
     var eighths = Math.round((grams / cupGrams) * 8);
     var whole = Math.floor(eighths / 8);
@@ -150,152 +382,165 @@
     return count + " per day";
   }
 
-  function setNote(message) {
-    note.textContent = message || "";
-    note.hidden = !message;
+  function cellId(mode, rowKey, colKey) {
+    return "cell-" + (mode ? mode + "-" : "") + rowKey + "-" + colKey;
   }
 
-  function clear() {
-    out.value.textContent = "—";
-    out.cups.textContent = "—";
-    out.meal.textContent = "—";
-    out.meals.textContent = "—";
-    out.energy.textContent = "—";
-    out.pouch.textContent = "—";
-    out.pouchRow.hidden = true;
-    resetWorking();
-    highlight([]);
+  function gramTable(chart, mode) {
+    return chart.modes ? chart.grams[mode] : chart.grams;
   }
 
-  function selectedStage() {
-    var checked = form.querySelector('input[name="stage"]:checked');
-    return checked ? checked.value : "puppy";
+  function mealCount(chart, rowKey, columnKey) {
+    var meals = chart.meals || { count: 1 };
+    var basis, rules, i;
+    if (meals.count) return meals.count;
+    basis = meals.by === "row" ? Number(rowKey) : Number(columnKey);
+    rules = meals.rules || [];
+    for (i = 0; i < rules.length; i++) {
+      if (rules[i].max == null || basis <= rules[i].max) return rules[i].count;
+    }
+    return 1;
   }
 
-  function setSource(stage) {
-    var chart = CHARTS[stage];
-    out.source.textContent =
-      chart.name + " · " + chart.kcalPerKg + " kcal/kg · 1 cup = 240 ml = " +
-      chart.cupGrams + " g";
+  function modeById(chart, modeId) {
+    var options, i;
+    if (!chart.modes) return null;
+    options = chart.modes.options;
+    for (i = 0; i < options.length; i++) {
+      if (options[i].id === modeId) return options[i];
+    }
+    return null;
   }
 
-  function syncStage() {
-    var stage = selectedStage();
-    panels.puppy.hidden = stage !== "puppy";
-    panels.adult.hidden = stage !== "adult";
-    setSource(stage);
-    renderChart(stage);
-    setNote("");
-    clear();
+  function selectedMode(chart) {
+    var checked = form.querySelector('input[name="' + chart.modes.id + '"]:checked');
+    return checked ? checked.value : chart.modes.default;
   }
 
-  // Clamp to the chart's range rather than extrapolating past it.
-  function clampWeight(chart, weight) {
-    var min = chart.columns[0];
-    var max = chart.columns[chart.columns.length - 1];
-    return Math.min(Math.max(weight, min), max);
+  function readingContext(chart, rowKey, modeId) {
+    var option;
+    if (chart.method !== "interpolate-columns") return "";
+    option = modeById(chart, modeId);
+    return pointText(chart.rows, rowKey) + " row" +
+      (option && option.context ? ", " + option.context : "");
   }
 
-  function rangeNote(chart, weight, clamped) {
-    if (clamped === weight) return "";
-    return "The chart covers " + chart.columns[0] + "–" +
-      chart.columns[chart.columns.length - 1] + " kg, so this uses the " +
-      clamped + " kg column.";
-  }
+  function readingSteps(read, labels, values, target, context) {
+    var steps = [];
+    var where = context ? " (" + escapeHtml(context) + ")" : "";
 
-  function calcPuppy() {
-    var chart = CHARTS.puppy;
-    var weight = parseFloat(form.elements.adultWeight.value);
-    var age = parseInt(form.elements.age.value, 10);
-
-    if (!isFinite(weight) || weight <= 0 || !age) {
-      return { error: "Enter an expected adult weight and an age." };
+    if (read.exact >= 0) {
+      steps.push(
+        "The chart" + where + " lists <b>" + escapeHtml(labels[read.exact]) +
+        "</b> directly: <b>" + values[read.exact] + " g</b> a day."
+      );
+      return steps;
     }
 
-    var clamped = Math.min(Math.max(weight, chart.keys[0]), chart.keys[chart.keys.length - 1]);
-    var column = chart.columns.indexOf(age);
-    var values = chart.keys.map(function (key) {
-      return chart.grams[key][column];
-    });
-    var read = interpolate(chart.keys, values, clamped);
-    var meals = age <= 5 ? 3 : 2;
+    steps.push(
+      "The chart" + where + " jumps from <b>" + escapeHtml(labels[read.lower]) +
+      "</b> (" + values[read.lower] + " g) to <b>" + escapeHtml(labels[read.upper]) +
+      "</b> (" + values[read.upper] + " g). There is no " + escapeHtml(target) + " column."
+    );
+    steps.push(
+      escapeHtml(target) + " sits " + Math.round(read.ratio * 100) +
+      "% of the way between them, so reading between the two: <code>" +
+      values[read.lower] + " + (" + values[read.upper] + " − " + values[read.lower] +
+      ") × " + (round1(read.ratio * 100) / 100) + " = " + round1(read.value) + " g</code>."
+    );
+    return steps;
+  }
 
-    return {
+  function applyExtras(chart, result, mode, clamped) {
+    var columns = axisKeys(chart.columns);
+    (chart.extras || []).forEach(function (extra) {
+      var nearest, formatted;
+      if (extra.whenMode && extra.whenMode !== mode) return;
+      if (extra.lookup !== "nearest-column") return;
+      nearest = nearestIndex(columns, clamped);
+      formatted = formatPouches(extra.values[nearest]);
+      result.pouches = extra.values[nearest];
+      result.pouchLabel = extra.label;
+      if (extra.step) {
+        result.steps.push(fill(extra.step, {
+          column: columns[nearest],
+          unit: chart.columns.unit || "",
+          formatted: formatted
+        }));
+      }
+      if (extra.note) result.note = (result.note ? result.note + " " : "") + extra.note;
+    });
+  }
+
+  function calculate(chart) {
+    var numeric = numericAxis(chart);
+    var category = categoryAxis(chart);
+    var amount = parseFloat(form.elements[numeric.id].value);
+    var categoryValue = form.elements[category.id].value;
+    var mode = chart.modes ? selectedMode(chart) : null;
+    var clamped, keys, series, read, rowKey, columnKey, catIndex, table;
+    var meals, steps, result;
+
+    if (!isFinite(amount) || amount <= 0 || !categoryValue) {
+      return { error: chart.missing || "Enter the missing fields." };
+    }
+
+    clamped = clampToAxis(numeric, amount);
+    keys = axisKeys(numeric);
+    table = gramTable(chart, mode);
+
+    if (chart.method === "interpolate-rows") {
+      catIndex = indexOfKey(axisKeys(category), categoryValue);
+      if (catIndex < 0) return { error: chart.missing || "Choose a column." };
+      series = axisKeys(chart.rows).map(function (key) {
+        return table[key][catIndex];
+      });
+      columnKey = categoryValue;
+      rowKey = clamped;
+    } else if (chart.method === "interpolate-columns") {
+      rowKey = categoryValue;
+      columnKey = clamped;
+      series = table[rowKey];
+      if (!series) return { error: chart.missing || "Choose a row." };
+    } else {
+      return { error: "This chart’s calculation method is not supported." };
+    }
+
+    read = interpolate(keys, series, clamped);
+    meals = mealCount(chart, rowKey, columnKey);
+    steps = readingSteps(
+      read,
+      keys.map(function (key) { return pointText(numeric, key); }),
+      series,
+      targetText(numeric, clamped),
+      readingContext(chart, rowKey, mode)
+    );
+
+    if (chart.meals && chart.meals.step) {
+      steps.push(fill(chart.meals.step, {
+        column: escapeHtml(optionText(category, categoryValue)),
+        count: meals,
+        grams: Math.round(read.value),
+        perMeal: Math.round(read.value / meals)
+      }));
+    }
+
+    result = {
       chart: chart,
       grams: read.value,
       meals: meals,
       cells: (read.exact >= 0 ? [read.exact] : [read.lower, read.upper]).map(function (i) {
-        return "p-" + chart.keys[i] + "-" + age;
+        return chart.method === "interpolate-rows"
+          ? cellId(mode, keys[i], columnKey)
+          : cellId(mode, rowKey, keys[i]);
       }),
-      steps: readingSteps(
-        read,
-        chart.keys.map(function (key) { return key + " kg"; }),
-        values,
-        clamped + " kg"
-      ).concat([
-        "At " + age + " months the bag splits the daily amount into <b>" + meals +
-          " meals</b>, so " + Math.round(read.value) + " ÷ " + meals + " = <b>" +
-          Math.round(read.value / meals) + " g</b> per meal."
-      ]),
-      note: clamped !== weight
-        ? "The chart covers " + chart.keys[0] + "–" + chart.keys[chart.keys.length - 1] +
-          " kg expected adult weight, so this uses the " + clamped + " kg row."
-        : ""
-    };
-  }
-
-  function calcAdult() {
-    var chart = CHARTS.adult;
-    var weight = parseFloat(form.elements.weight.value);
-    var activity = form.elements.activity.value;
-    var food = form.querySelector('input[name="food"]:checked').value;
-
-    if (!isFinite(weight) || weight <= 0 || !activity) {
-      return { error: "Enter a weight and an activity level." };
-    }
-
-    var clamped = clampWeight(chart, weight);
-    var values = chart[food][activity];
-    var read = interpolate(chart.columns, values, clamped);
-    var result = {
-      chart: chart,
-      grams: read.value,
-      meals: 2,
-      cells: (read.exact >= 0 ? [read.exact] : [read.lower, read.upper]).map(function (i) {
-        return "a-" + food + "-" + activity + "-" + chart.columns[i];
-      }),
-      steps: readingSteps(
-        read,
-        chart.columns.map(function (kg) { return kg + " kg"; }),
-        values,
-        clamped + " kg",
-        ACTIVITY_LABELS[activity] + " row, " +
-          (food === "mixed" ? "kibble alongside a pouch" : "kibble only")
-      ).concat([
-        "The adult bag splits the day into <b>2 meals</b>, so " +
-          Math.round(read.value) + " ÷ 2 = <b>" + Math.round(read.value / 2) +
-          " g</b> per meal."
-      ]),
-      note: rangeNote(chart, weight, clamped)
+      steps: steps,
+      note: rangeNote(numeric, amount, clamped)
     };
 
-    if (food === "mixed") {
-      // The bag steps the pouch count rather than scaling it.
-      var nearest = nearestIndex(chart.columns, clamped);
-      result.pouches = chart.pouches[nearest];
-      result.steps.push(
-        "The bag steps the pouch count instead of scaling it, so this takes the " +
-          "nearest column (" + chart.columns[nearest] + " kg): <b>" +
-          formatPouches(result.pouches) + "</b>."
-      );
-      result.note = (result.note ? result.note + " " : "") +
-        "Pouch count follows the nearest column. Energy shown is kibble only.";
-    }
-
+    applyExtras(chart, result, mode, clamped);
     return result;
   }
-
-  /* Reference table, built from the same data the calculator reads. */
 
   function cell(id, grams, cupGrams, groupStart) {
     return '<td id="' + id + '"' + (groupStart ? ' class="group-start"' : "") + ">" +
@@ -303,19 +548,21 @@
       '<span class="cell-cups">' + formatCups(grams, cupGrams) + "</span></td>";
   }
 
-  function buildPuppyTable() {
-    var chart = CHARTS.puppy;
-    var html = '<table class="chart-table"><thead><tr><th scope="col">Adult weight</th>';
+  function buildGridTable(chart) {
+    var rows = axisKeys(chart.rows);
+    var cols = axisKeys(chart.columns);
+    var html = '<table class="chart-table"><thead><tr><th scope="col">' +
+      escapeHtml(chart.rows.corner || chart.rows.label) + "</th>";
 
-    chart.columns.forEach(function (month) {
-      html += '<th scope="col">' + month + " m</th>";
+    cols.forEach(function (col) {
+      html += '<th scope="col">' + escapeHtml(tableTick(chart.columns, col)) + "</th>";
     });
     html += "</tr></thead><tbody>";
 
-    chart.keys.forEach(function (key) {
-      html += '<tr><th scope="row">' + key + " kg</th>";
-      chart.grams[key].forEach(function (grams, i) {
-        html += cell("p-" + key + "-" + chart.columns[i], grams, chart.cupGrams, false);
+    rows.forEach(function (row) {
+      html += '<tr><th scope="row">' + escapeHtml(tableTick(chart.rows, row)) + "</th>";
+      cols.forEach(function (col, i) {
+        html += cell(cellId(null, row, col), chart.grams[row][i], chart.cupGrams, false);
       });
       html += "</tr>";
     });
@@ -323,24 +570,37 @@
     return html + "</tbody></table>";
   }
 
-  function buildAdultTable() {
-    var chart = CHARTS.adult;
-    var html = '<table class="chart-table"><thead><tr><th rowspan="2" scope="col">Activity</th>';
+  function buildModeTable(chart) {
+    var rows = axisKeys(chart.rows);
+    var cols = axisKeys(chart.columns);
+    var modes = chart.modes.options;
+    var html = '<table class="chart-table"><thead><tr><th rowspan="2" scope="col">' +
+      escapeHtml(chart.rows.corner || chart.rows.label) + "</th>";
 
-    chart.columns.forEach(function (kg) {
-      html += '<th colspan="2" scope="colgroup" class="group-start">' + kg + " kg</th>";
+    cols.forEach(function (col) {
+      html += '<th colspan="' + modes.length + '" scope="colgroup" class="group-start">' +
+        escapeHtml(tableTick(chart.columns, col)) + "</th>";
     });
     html += "</tr><tr>";
-    chart.columns.forEach(function () {
-      html += '<th scope="col" class="group-start">kibble</th><th scope="col">+ pouch</th>';
+    cols.forEach(function () {
+      modes.forEach(function (option, i) {
+        html += '<th scope="col"' + (i === 0 ? ' class="group-start"' : "") + ">" +
+          escapeHtml(option.tableLabel || option.label) + "</th>";
+      });
     });
     html += "</tr></thead><tbody>";
 
-    ACTIVITY_ORDER.forEach(function (activity) {
-      html += '<tr><th scope="row">' + ACTIVITY_LABELS[activity] + "</th>";
-      chart.columns.forEach(function (kg, i) {
-        html += cell("a-kibble-" + activity + "-" + kg, chart.kibble[activity][i], chart.cupGrams, true);
-        html += cell("a-mixed-" + activity + "-" + kg, chart.mixed[activity][i], chart.cupGrams, false);
+    rows.forEach(function (row) {
+      html += '<tr><th scope="row">' + escapeHtml(pointText(chart.rows, row)) + "</th>";
+      cols.forEach(function (col, colIndex) {
+        modes.forEach(function (option, modeIndex) {
+          html += cell(
+            cellId(option.id, row, col),
+            chart.grams[option.id][row][colIndex],
+            chart.cupGrams,
+            modeIndex === 0
+          );
+        });
       });
       html += "</tr>";
     });
@@ -348,57 +608,26 @@
     return html + "</tbody></table>";
   }
 
-  var CHART_NOTES = {
-    puppy: "Grams per day, cups underneath. Three meals a day up to 5 months, " +
-      "two from 6 months. From 11 months, use the adult chart.",
-    adult: "Grams of kibble per day, cups underneath. The pouch columns assume " +
-      "half a pouch at 2 and 5 kg, and a whole one at 8 and 10 kg."
-  };
-
-  function renderChart(stage) {
-    chartTable.innerHTML = stage === "puppy" ? buildPuppyTable() : buildAdultTable();
-    chartTag.textContent = stage;
-    chartNote.textContent = CHART_NOTES[stage];
+  function renderChart(chart, stage) {
+    if (!chart) {
+      chartTable.innerHTML = '<p class="empty-note">This feeding chart has not been added yet.</p>';
+      chartTag.textContent = stage || "";
+      chartNote.textContent = "";
+      return;
+    }
+    chartTable.innerHTML = chart.modes ? buildModeTable(chart) : buildGridTable(chart);
+    chartTag.textContent = stage || "";
+    chartNote.textContent = chart.chartNote || "";
   }
 
   function highlight(ids) {
     var used = chartTable.querySelectorAll(".is-used");
-    for (var i = 0; i < used.length; i++) used[i].classList.remove("is-used");
-
+    var i;
+    for (i = 0; i < used.length; i++) used[i].classList.remove("is-used");
     (ids || []).forEach(function (id) {
       var target = document.getElementById(id);
       if (target) target.classList.add("is-used");
     });
-  }
-
-  /* Working out, so the number can be traced back to the chart. */
-
-  function readingSteps(read, labels, values, target, context) {
-    var steps = [];
-    var lowLabel = labels[read.lower];
-    var highLabel = labels[read.upper];
-
-    if (read.exact >= 0) {
-      steps.push(
-        "The chart" + (context ? " (" + context + ")" : "") + " lists <b>" +
-        labels[read.exact] + "</b> directly: <b>" + values[read.exact] + " g</b> a day."
-      );
-      return steps;
-    }
-
-    steps.push(
-      "The chart" + (context ? " (" + context + ")" : "") + " jumps from <b>" +
-      lowLabel + "</b> (" + values[read.lower] + " g) to <b>" + highLabel + "</b> (" +
-      values[read.upper] + " g). There is no " + target + " column."
-    );
-    steps.push(
-      target + " sits " + Math.round(read.ratio * 100) + "% of the way between them, so " +
-      "reading between the two: <code>" + values[read.lower] + " + (" +
-      values[read.upper] + " − " + values[read.lower] + ") × " + round1(read.ratio * 100) / 100 +
-      " = " + round1(read.value) + " g</code>."
-    );
-
-    return steps;
   }
 
   function renderWorking(result) {
@@ -413,8 +642,8 @@
     );
     steps.push(
       "At " + chart.kcalPerKg + " kcal/kg, that is <code>" + Math.round(grams) +
-      " g × " + (chart.kcalPerKg / 1000) + " = " + Math.round((grams / 1000) * chart.kcalPerKg) +
-      " kcal</code> a day."
+      " g × " + (chart.kcalPerKg / 1000) + " = " +
+      Math.round((grams / 1000) * chart.kcalPerKg) + " kcal</code> a day."
     );
 
     working.innerHTML = steps.map(function (step) {
@@ -426,15 +655,69 @@
     working.innerHTML = "<li>Run a calculation to see the steps.</li>";
   }
 
+  function renderSelection() {
+    var product = currentProduct();
+    var stage = product ? selectedStage() : "";
+    var chart = currentChart();
+    renderFields(chart);
+    renderChart(chart, stage);
+    setCalculatorNote(chart);
+    setSource(chart);
+    if (calculateButton) calculateButton.disabled = !chart;
+    setNote(chart ? "" : "This product has no feeding chart yet.");
+    clear();
+  }
+
+  function onBrand() {
+    fillSelect(
+      productSelect,
+      productsFor(breedSelect.value, brandSelect.value),
+      productSelect.value
+    );
+    renderStage(selectedStage());
+    renderSelection();
+  }
+
+  function onBreed() {
+    fillSelect(brandSelect, brandsFor(breedSelect.value), brandSelect.value);
+    onBrand();
+  }
+
+  function applyDefaults() {
+    var defaults = config.defaults;
+    fillSelect(breedSelect, config.breeds, defaults.breed);
+    fillSelect(brandSelect, brandsFor(breedSelect.value), defaults.brand);
+    fillSelect(
+      productSelect,
+      productsFor(breedSelect.value, brandSelect.value),
+      defaults.product
+    );
+    renderStage(defaults.stage);
+    renderSelection();
+  }
+
   form.addEventListener("change", function (event) {
-    if (event.target.name === "stage") syncStage();
+    var name = event.target.name;
+    if (name === "breed") onBreed();
+    else if (name === "brand") onBrand();
+    else if (name === "product") {
+      renderStage(selectedStage());
+      renderSelection();
+    } else if (name === "stage") renderSelection();
   });
 
   form.addEventListener("submit", function (event) {
+    var chart, result, grams;
     event.preventDefault();
+    chart = currentChart();
 
-    var result = selectedStage() === "puppy" ? calcPuppy() : calcAdult();
+    if (!chart) {
+      setNote("This product has no feeding chart yet.");
+      clear();
+      return;
+    }
 
+    result = calculate(chart);
     if (result.error) {
       setNote(result.error);
       clear();
@@ -442,24 +725,39 @@
     }
 
     setNote(result.note);
-
-    var grams = result.grams;
+    grams = result.grams;
     out.value.textContent = Math.round(grams);
     out.cups.textContent = formatCups(grams, result.chart.cupGrams);
     out.meal.textContent = Math.round(grams / result.meals) + " g";
     out.meals.textContent = result.meals;
     out.energy.textContent = Math.round((grams / 1000) * result.chart.kcalPerKg) + " kcal";
 
-    out.pouchRow.hidden = !result.pouches;
-    if (result.pouches) out.pouch.textContent = formatPouches(result.pouches);
+    out.pouchRow.hidden = result.pouches == null;
+    if (result.pouches != null) {
+      if (result.pouchLabel) out.pouchLabel.textContent = result.pouchLabel;
+      out.pouch.textContent = formatPouches(result.pouches);
+    }
 
     renderWorking(result);
     highlight(result.cells);
   });
 
-  form.addEventListener("reset", function () {
-    window.setTimeout(syncStage, 0);
+  form.addEventListener("reset", function (event) {
+    event.preventDefault();
+    if (config) applyDefaults();
   });
 
-  syncStage();
+  fetch("assets/data/feeding.json")
+    .then(function (response) {
+      if (!response.ok) throw new Error(String(response.status));
+      return response.json();
+    })
+    .then(function (data) {
+      config = data;
+      applyDefaults();
+    })
+    .catch(function () {
+      if (calculatorNote) calculatorNote.textContent = "The feeding config could not be loaded.";
+      setNote("The feeding config could not be loaded.");
+    });
 })();

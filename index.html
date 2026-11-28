@@ -46,8 +46,8 @@
       <p class="eyebrow">Feeding calculator</p>
       <h1>Know exactly how much<br>to feed your dog.</h1>
       <p class="lede">
-        Royal Canin prints the daily amounts on the back of the bag, in tiny type,
-        for a handful of weights that never quite match your dog. Enter yours and
+        Feeding amounts are printed on the bag, in tiny type, for a handful of
+        weights that never quite match your dog. Pick the food, enter yours, and
         this reads the chart for you — including the gaps between the columns.
       </p>
       <div class="hero-actions">
@@ -71,7 +71,7 @@
     <section class="shell" id="calculator" aria-labelledby="calculator-title">
       <div class="section-head">
         <h2 id="calculator-title">Calculator</h2>
-        <p class="section-note">Based on the Royal Canin Dachshund feeding charts.</p>
+        <p class="section-note" data-calculator-note>Loading feeding charts.</p>
       </div>
 
       <div class="panel-grid">
@@ -79,104 +79,29 @@
           <div class="field">
             <label for="breed">Breed</label>
             <select id="breed" name="breed">
-              <option value="dachshund" selected>Dachshund</option>
+              <option value="">Loading…</option>
             </select>
           </div>
 
-          <fieldset class="field">
+          <div class="field">
+            <label for="brand">Brand</label>
+            <select id="brand" name="brand"></select>
+          </div>
+
+          <div class="field">
+            <label for="product">Product</label>
+            <select id="product" name="product"></select>
+          </div>
+
+          <fieldset class="field" data-stage-field hidden>
             <legend>Life stage</legend>
-            <div class="segments">
-              <label class="segment">
-                <input type="radio" name="stage" value="puppy">
-                <span>Puppy</span>
-              </label>
-              <label class="segment">
-                <input type="radio" name="stage" value="adult" checked>
-                <span>Adult</span>
-              </label>
-            </div>
+            <div class="segments" data-stage-options></div>
           </fieldset>
 
-          <div data-stage-panel="puppy" hidden>
-            <div class="field">
-              <label for="adult-weight">Expected adult weight</label>
-              <div class="input-row">
-                <input id="adult-weight" name="adultWeight" type="number" inputmode="decimal"
-                       min="3" max="10" step="0.1" placeholder="5.0">
-                <span class="unit">kg</span>
-              </div>
-              <p class="field-hint">What the dog should weigh full grown, not their weight today.</p>
-            </div>
-
-            <div class="field">
-              <label for="age">Current age</label>
-              <select id="age" name="age">
-                <option value="">Select…</option>
-                <option value="2">2 months</option>
-                <option value="3">3 months</option>
-                <option value="4">4 months</option>
-                <option value="5">5 months</option>
-                <option value="6">6 months</option>
-                <option value="7">7 months</option>
-                <option value="8">8 months</option>
-                <option value="9">9 months</option>
-                <option value="10">10 months</option>
-              </select>
-              <p class="field-hint">From 11 months, switch to Adult.</p>
-            </div>
-
-            <div class="field">
-              <label for="brand-puppy">Brand</label>
-              <select id="brand-puppy" name="brandPuppy">
-                <option value="royal-canin" selected>Royal Canin</option>
-              </select>
-            </div>
-          </div>
-
-          <div data-stage-panel="adult">
-            <div class="field">
-              <label for="weight">Current weight</label>
-              <div class="input-row">
-                <input id="weight" name="weight" type="number" inputmode="decimal"
-                       min="2" max="10" step="0.1" placeholder="7.0">
-                <span class="unit">kg</span>
-              </div>
-            </div>
-
-            <div class="field">
-              <label for="activity">Activity level</label>
-              <select id="activity" name="activity">
-                <option value="">Select…</option>
-                <option value="normal">Normal</option>
-                <option value="active">Active</option>
-                <option value="veryActive">Very active</option>
-              </select>
-            </div>
-
-            <div class="field">
-              <label for="brand-adult">Brand</label>
-              <select id="brand-adult" name="brandAdult">
-                <option value="royal-canin" selected>Royal Canin</option>
-              </select>
-            </div>
-
-            <fieldset class="field">
-              <legend>Food</legend>
-              <div class="segments">
-                <label class="segment">
-                  <input type="radio" name="food" value="kibble" checked>
-                  <span>Kibble only</span>
-                </label>
-                <label class="segment">
-                  <input type="radio" name="food" value="mixed">
-                  <span>Kibble + pouch</span>
-                </label>
-              </div>
-            </fieldset>
-          </div>
+          <div data-chart-fields></div>
 
           <div class="form-actions">
-            <button class="button button-primary" type="submit">Calculate</button>
+            <button class="button button-primary" type="submit" data-calculate disabled>Calculate</button>
             <button class="button" type="reset">Reset</button>
           </div>
 
@@ -193,7 +118,7 @@
             <div><dt>Per meal</dt><dd data-result-meal>—</dd></div>
             <div><dt>Meals / day</dt><dd data-result-meals>—</dd></div>
             <div><dt>Energy</dt><dd data-result-energy>—</dd></div>
-            <div data-result-pouch-row hidden><dt>Wet pouches</dt><dd data-result-pouch>—</dd></div>
+            <div data-result-pouch-row hidden><dt data-result-pouch-label>Wet pouches</dt><dd data-result-pouch>—</dd></div>
           </dl>
           <details class="disclosure">
             <summary>How this was worked out</summary>
@@ -204,19 +129,25 @@
             </div>
           </details>
 
-          <p class="result-source" data-result-source>
-            Royal Canin Dachshund Puppy · 3887 kcal/kg · 1 cup = 240 ml = 86 g
-          </p>
+          <p class="result-source" data-result-source>Loading…</p>
         </aside>
       </div>
 
       <details class="disclosure disclosure-block">
-        <summary>Full feeding chart <span class="summary-tag" data-chart-tag>puppy</span></summary>
+        <summary>Full feeding chart <span class="summary-tag" data-chart-tag></span></summary>
         <div class="disclosure-body">
           <div class="table-scroll" data-chart-table></div>
           <p class="table-note" data-chart-note></p>
         </div>
       </details>
+
+      <p class="disclaimer">
+        <strong>Disclaimer.</strong> This tool is not veterinary advice and was not
+        prepared by a licensed veterinarian. A feeding chart can be misread, and
+        the wrong amount can harm a dog. You use these figures at your own risk.
+        The author accepts no liability for injury, illness, or any other loss
+        that comes from using or misinterpreting a result.
+      </p>
     </section>
 
     <section class="shell" id="guide" aria-labelledby="guide-title">
@@ -230,18 +161,19 @@
           <span class="card-index">01</span>
           <h3>Weigh it, don’t scoop it</h3>
           <p>
-            A cup is a volume, not a weight. The same 240 ml holds 86 g of the puppy
-            kibble but only 77 g of the adult. Kitchen scales cost less than a bag of
-            food and take the guesswork out.
+            A cup is a volume, not a weight. The same 240 ml scoop holds a different
+            number of grams for every food, and that cup weight is shown with the
+            result. Kitchen scales cost less than a bag of food and take the
+            guesswork out.
           </p>
         </article>
         <article class="card">
           <span class="card-index">02</span>
           <h3>Puppies go by adult weight</h3>
           <p>
-            The puppy chart is indexed by what your dog will weigh full grown, not
-            what they weigh today. Miniatures land around 4–5 kg and standards around
-            9 kg; your breeder or vet can narrow it down.
+            Where a puppy chart is indexed by expected adult weight, use what the
+            dog will weigh full grown, not what they weigh today. Your breeder or
+            vet can narrow it down.
           </p>
         </article>
         <article class="card">
@@ -257,9 +189,9 @@
           <span class="card-index">04</span>
           <h3>Watch the dog, not just the number</h3>
           <p>
-            You should feel ribs without pressing and see a waist from above. Extra
-            weight is hard on a dachshund’s long back, so treat the chart as a
-            starting point and re-check the fit every few weeks.
+            You should feel ribs without pressing and see a waist from above. Treat
+            the chart as a starting point and re-check body condition every few
+            weeks.
           </p>
         </article>
       </div>
@@ -271,22 +203,23 @@
       </div>
       <div class="prose">
         <p>
-          Every number here is transcribed from Royal Canin Dachshund packaging — the
-          Puppy bag for 2 to 10 months, the Adult bag from 11 months on. Nothing is
-          invented. Where your dog falls between two printed columns the amount is
-          read proportionally between them, and the working under each result shows
-          exactly which cells it came from.
+          Every number comes from the selected food’s packaging and lives in the
+          feeding config. Nothing is invented. Where your dog falls between two
+          printed columns the amount is read proportionally between them, and the
+          working under each result shows exactly which cells it came from.
         </p>
         <p>
-          The two bags aren’t interchangeable. Puppy kibble is 86 g per 240 ml cup at
-          3887 kcal/kg; the adult is 77 g at 3726 kcal/kg. Each life stage uses its
-          own figures, so a number from one bag doesn’t transfer to the other.
+          Foods aren’t interchangeable. Each product and life stage carries its own
+          cup weight and energy figure, shown with the result, so a number from one
+          bag doesn’t transfer to another.
         </p>
         <p>
-          This is a convenience tool for these two specific foods, not veterinary
-          advice. If your dog is neutered, pregnant, unwell or on a different food —
-          or if what you see in their body condition disagrees with the chart — your
-          vet’s advice wins.
+          This is not veterinary advice and was not prepared by a licensed
+          veterinarian. You use it at your own risk. The author accepts no
+          liability if a chart is misread or if following a result harms a dog.
+          If your dog is neutered, pregnant, unwell, or on a different food — or
+          if their body condition disagrees with the chart — a veterinarian’s
+          advice wins.
         </p>
       </div>
     </section>
